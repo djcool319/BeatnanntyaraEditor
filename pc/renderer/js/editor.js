@@ -1037,6 +1037,27 @@
       return m;
     }
 
+    /// 再生中にホールドの音 (LONG_loop) を鳴らす区間 (ホールド / スライドの始点〜終点。譜面の秒。重なる区間は 1 つにまとめる)
+    holdSpans() {
+      const raw = [];
+      for (const n of this.chart.notes) {
+        if (!F.isSlide(n) || !n.segs.length) continue;
+        const b0 = Beat.val(n.beat);
+        let end = 0;
+        for (const sg of n.segs) end = Math.max(end, Beat.val(sg.beat));
+        const t0 = this.timeMap.sec(b0), t1 = this.timeMap.sec(b0 + end);
+        if (t1 > t0) raw.push({ t0, t1 });
+      }
+      raw.sort((a, b) => a.t0 - b.t0);
+      const out = [];
+      for (const r of raw) {
+        const last = out[out.length - 1];
+        if (last && r.t0 <= last.t1 + 0.001) last.t1 = Math.max(last.t1, r.t1);
+        else out.push({ t0: r.t0, t1: r.t1 });
+      }
+      return out;
+    }
+
     /// 再生中に鳴らすノーツ音 (iPad 版 rebuildKeyTimes と同じ。譜面の秒、同じ時刻の同じ音は 1 つ)
     keySounds() {
       const out = [];

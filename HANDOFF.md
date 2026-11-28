@@ -787,3 +787,4 @@
 - 2026-11-13: iOS テストプレイに「縦画面・2D (試験)」を追加 (ポーズ画面のスイッチ、bx.flat2D)。Geo に flat を足し、遠近なし (s=1、y = judgeY − d × pxPerD、pxPerD = judgeY / 1.8 で先の見える長さは遠近と同じ)。ノーツは少し厚く (0.055 / 0.047)。オンのあいだは AppOrientation.setPlayPortrait で iPad も縦にし、プレイを閉じたら元の向きに戻す。そのため Info.plist の ~ipad に Portrait と UIRequiresFullScreen を追加。縦画面では HUD の大きさを横幅から決める。
 - 2026-11-19: プラグインの GetUserInput(題, 初期値, function(入力) ... end) (Malody V 5 系のコールバック形式) に対応 (入力が決まったら関数を呼ぶ。キャンセルでは呼ばない)。SetNoteGroup は知らせを出さずに何もしないようにした。友達の wipe2hold.lua がこれで動く (Node で確認)。
 - 2026-11-29: テストプレイのホールド / スライドを押さえている間の音を、コードで作った「しゅ〜」から LONG_loop.wav (8.5 秒) に変えた。iOS: BeatrixHoldSoundData.swift (base64)、holdLevel 1.0 (音のまま)、ミキサー (bxaudio.cpp) は鳴っていない所から押し始めたら頭から。PC: sounddata.js の hold、audio.setHold (ループ、押し始めるたびに頭から、0.03 秒で消す)、play.js で毎フレーム判定、設定タブの「ホールド中」で差し替えられる。
+- 2026-11-29: PC のエディタの再生でも、ホールド / スライドの始点〜終点の間 (重なりはまとめる) に LONG_loop を鳴らす (editor.holdSpans → audio.play の 4 つ目の引数、pump で AudioContext の時刻に予約)。

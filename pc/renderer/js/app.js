@@ -451,7 +451,7 @@
     audio.rate = Number($('rate').value) || 1;
     const startBeat = Math.max(-64, ed.viewBeat);      // 0 拍目より前 (前奏) からも流せる (プレビューの試聴など)
     ed.playStartBeat = startBeat;
-    audio.play(ed.secOfBeat(startBeat), ed.offsetSec(), ed.keySounds());
+    audio.play(ed.secOfBeat(startBeat), ed.offsetSec(), ed.keySounds(), ed.holdSpans());
   }
   function play() {
     if (playingNow()) return;

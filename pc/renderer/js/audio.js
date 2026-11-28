@@ -108,7 +108,8 @@
     duration() { return this.music ? this.music.duration : 0; }
 
     /// chartSec から再生。offsetSec = 0 拍目が曲の何秒目か。events = [{t: 譜面の秒, k: 'tap'|'wipe'|'red'}] (t の小さい順)
-    play(chartSec, offsetSec, events) {
+    /// holdSpans = [{t0, t1}] (譜面の秒、t0 の順。重ならない): この間はホールドの音 (se.hold) をくり返し鳴らす (エディタの再生用)
+    play(chartSec, offsetSec, events, holdSpans) {
       const ctx = this.ensure();
       if (ctx.state === 'suspended') ctx.resume();
       this.stop();
@@ -130,6 +131,10 @@
       let i = 0;
       while (i < this.events.length && this.events[i].t < chartSec - 0.0005) i++;
       this.nextEvent = i;
+      this.spans = holdSpans || [];
+      let k = 0;
+      while (k < this.spans.length && this.spans[k].t1 <= chartSec + 0.01) k++;
+      this.nextSpan = k;
       this.playing = true;
       this.pump();
       this.timer = setInterval(() => this.pump(), 40);
@@ -256,6 +261,31 @@
         s.start(Math.max(at, ctx.currentTime));
         this.voices.push(s);
         s.onended = () => { const k = this.voices.indexOf(s); if (k >= 0) this.voices.splice(k, 1); };
+      }
+      // ホールドの音: 区間の始めから終わりまで、くり返しを予約する (途中から再生したときは、その場から頭の音で)
+      const hb = this.se.hold;
+      while (hb && this.nextSpan < this.spans.length) {
+        const sp = this.spans[this.nextSpan];
+        const a0 = this.ctxTimeOf(Math.max(sp.t0, this.chart0));
+        if (a0 > horizon) break;
+        this.nextSpan++;
+        const a1 = this.ctxTimeOf(sp.t1);
+        const start = Math.max(a0, ctx.currentTime);
+        if (a1 <= start + 0.01) continue;
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0, start);
+        g.gain.linearRampToValueAtTime(1, start + 0.005);
+        g.gain.setValueAtTime(1, a1);
+        g.gain.linearRampToValueAtTime(0, a1 + 0.03);
+        g.connect(this.seGain);
+        const s = ctx.createBufferSource();
+        s.buffer = hb;
+        s.loop = true;
+        s.connect(g);
+        s.start(start);
+        s.stop(a1 + 0.04);
+        this.voices.push(s);
+        s.onended = () => { const k = this.voices.indexOf(s); if (k >= 0) this.voices.splice(k, 1); s.disconnect(); g.disconnect(); };
       }
     }
     playNow(kind) {
