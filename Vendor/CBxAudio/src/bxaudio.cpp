@@ -161,6 +161,8 @@ void drainCmds(BxMixer *m) {
                 m->loopId = c.id;
                 m->loopPos = 0;
                 m->loopGain = 0.f;
+            } else if (c.gain > 0.0001f && m->loopGain <= 0.0001f && m->loopTarget <= 0.0001f) {
+                m->loopPos = 0;           // 鳴っていないところから押し始めた: 音の頭から鳴らす
             }
             m->loopTarget = c.gain;
             break;
@@ -407,7 +409,7 @@ void bx_render(BxMixer *m, uint64_t hostTime, int32_t frames, float *l, float *r
     }
     m->voiceCount = k;
 
-    // --- くり返しの音 (ホールドの「しゅ〜」)。大きさは 5ms かけて変える (プチ音が出ないように) ---
+    // --- くり返しの音 (ホールドの音)。大きさは 5ms かけて変える (プチ音が出ないように) ---
     if (m->loopId >= 0 && m->loopId < kMaxSounds) {
         const Sound *s = m->sounds[m->loopId];
         if (s && s->frames > 0 && (m->loopGain > 0.0001f || m->loopTarget > 0.0001f)) {

@@ -6,7 +6,8 @@ import QuartzCore
 ///   ・白タップ / ホールド・スライドの始点 (タップ) = tap
 ///   ・ワイプ / 始点がワイプ                     = yellow
 ///   ・赤タップ                                  = red_note (本家と同じく tap も一緒に鳴らす)
-///   ・ホールド / スライドを押さえている間          = 「しゅ〜」(コードで作ったノイズ。押さえている間だけ鳴り続ける)
+///   ・ホールド / スライドを押さえている間          = LONG_loop.wav (BeatrixHoldSoundData.swift。押さえている間だけ鳴り続ける。押し始めるたびに頭から)
+///     (読めなかったときだけ、コードで作った「しゅ〜」のノイズ)
 /// 音量は SETTING の「ノーツサウンドの音量」(KeySound.shared.volume) に従う。
 /// 音のデータは BeatrixSoundData.swift (wav を変換して埋め込んだもの)。
 ///
@@ -30,8 +31,8 @@ final class BeatrixSounds {
     private static let voices = 12               // 同時に鳴らせる数 (ラウンドロビン)
     private static let sampleRate = 44100.0
 
-    /// 「しゅ〜」の大きさ (ノーツ音の音量に対する比。1.0 でタップ音と同じくらいの大きさ)
-    var holdLevel: Float = 0.3
+    /// ホールドの音の大きさ (ノーツ音の音量に対する比)。LONG_loop.wav は音の作者が決めた大きさのまま鳴らす (1.0)
+    var holdLevel: Float = 1.0
 
     private init() {}
 
@@ -49,7 +50,7 @@ final class BeatrixSounds {
         buffers[.tap] = Self.decode(BeatrixSoundData.tap, format: fmt)
         buffers[.wipe] = Self.decode(BeatrixSoundData.wipe, format: fmt)
         buffers[.red] = Self.decode(BeatrixSoundData.red, format: fmt)
-        holdBuffer = Self.makeHoldNoise(format: fmt)
+        holdBuffer = Self.holdSound(format: fmt)
         for _ in 0..<Self.voices {
             let n = AVAudioPlayerNode()
             engine.attach(n)
@@ -164,7 +165,7 @@ final class BeatrixSounds {
             (0, decode(BeatrixSoundData.tap, format: fmt)),
             (1, decode(BeatrixSoundData.wipe, format: fmt)),
             (2, decode(BeatrixSoundData.red, format: fmt)),
-            (mixerHoldID, makeHoldNoise(format: fmt)),
+            (mixerHoldID, holdSound(format: fmt)),
         ]
         for (id, b) in list {
             guard let b = b, let ch = b.floatChannelData else { continue }
@@ -218,6 +219,13 @@ final class BeatrixSounds {
             }
         }
         return buf
+    }
+
+    /// ホールドの音: LONG_loop.wav。読めなかったときは、前の「しゅ〜」のノイズ (そのときは大きさも前と同じ 0.3 倍)
+    private static func holdSound(format: AVAudioFormat) -> AVAudioPCMBuffer? {
+        if let b = decode(BeatrixSoundData.holdLoop, format: format) { return b }
+        BeatrixSounds.shared.holdLevel = 0.3
+        return makeHoldNoise(format: format)
     }
 
     /// 「しゅ〜」: 高めの帯域だけ残したノイズ (2 秒をくり返す。継ぎ目が分からないよう、前後を重ねてつないである)

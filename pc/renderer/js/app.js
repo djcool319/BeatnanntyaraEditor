@@ -1168,7 +1168,7 @@
   }
 
   // ------------------------------------------------------------ ノーツ音の差し替え
-  const SE_KINDS = [['tap', 'タップ'], ['wipe', 'ワイプ'], ['red', '赤']];
+  const SE_KINDS = [['tap', 'タップ'], ['wipe', 'ワイプ'], ['red', '赤'], ['hold', 'ホールド中']];
   function renderSERows() {
     const box = $('seRows');
     box.innerHTML = '';

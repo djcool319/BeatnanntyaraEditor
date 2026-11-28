@@ -54,7 +54,7 @@
       const d = window.BX_SOUND_DATA || {};
       this.se = {};
       this.seDefault = {};
-      for (const k of ['tap', 'wipe', 'red']) if (d[k]) { this.seDefault[k] = decodePCM(this.ctx, d[k]); this.se[k] = this.seDefault[k]; }
+      for (const k of ['tap', 'wipe', 'red', 'hold']) if (d[k]) { this.seDefault[k] = decodePCM(this.ctx, d[k]); this.se[k] = this.seDefault[k]; }
       return this.ctx;
     }
     /// ノーツ音を差し替える (arrayBuffer = 音のファイルの中身。null で元の音に戻す)
@@ -63,6 +63,35 @@
       if (!arrayBuffer) { this.se[kind] = this.seDefault[kind]; return true; }
       this.se[kind] = await ctx.decodeAudioData(arrayBuffer);
       return true;
+    }
+    /// ホールド / スライドを押さえている間の音 (se.hold をくり返す)。押し始めるたびに頭から。止めるときは少しで消す
+    setHold(on) {
+      if (on === !!this.holdSrc) return;
+      const ctx = this.ctx;
+      if (!ctx) return;
+      const now = ctx.currentTime;
+      if (on) {
+        const buf = this.se && this.se.hold;
+        if (!buf || !this.seOn) return;
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0, now);
+        g.gain.linearRampToValueAtTime(1, now + 0.005);
+        g.connect(this.seGain);
+        const s = ctx.createBufferSource();
+        s.buffer = buf;
+        s.loop = true;
+        s.connect(g);
+        s.start(now);
+        this.holdSrc = { s, g };
+      } else {
+        const { s, g } = this.holdSrc;
+        this.holdSrc = null;
+        g.gain.cancelScheduledValues(now);
+        g.gain.setValueAtTime(g.gain.value, now);
+        g.gain.linearRampToValueAtTime(0, now + 0.03);
+        try { s.stop(now + 0.04); } catch (e) { /* もう止まっている */ }
+        s.onended = () => { s.disconnect(); g.disconnect(); };
+      }
     }
     applyVolumes() {
       if (!this.ctx) return;
@@ -274,6 +303,7 @@
     stop() {
       if (this.timer) { clearInterval(this.timer); this.timer = null; }
       if (this.src) { try { this.src.stop(); } catch (e) { /* もう止まっている */ } this.src.disconnect(); this.src = null; }
+      this.setHold(false);
       this.stream = null;
       this.job++;
       for (const s of this.streamSrcs) { try { s.stop(); } catch (e) { /* もう止まっている */ } s.disconnect(); }

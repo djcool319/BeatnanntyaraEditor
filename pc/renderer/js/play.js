@@ -237,6 +237,8 @@
         if (this.settings.auto) this.game.auto(t);
         else for (const z of zones) this.game.hold(z, t);
         this.game.update(t);
+        // ホールド / スライドを押さえている間の音
+        this.audio.setHold(!!this.settings.se && this.anyHoldActive(t, zones));
         if (this.pendingWipeFx.length) {
           const due = this.pendingWipeFx.filter(e => e.t <= t);
           if (due.length) {
@@ -267,6 +269,10 @@
       this.resultEl.classList.remove('hidden');
     }
 
+    anyHoldActive(t, zones) {
+      if (!zones.size) return false;
+      return this.chart.holds.some(h => this.holdActive(h, t, zones)) || this.chart.slides.some(s => this.slideActive(s, t, zones));
+    }
     holdActive(h, t, zones) { return t >= h.t0 && t <= h.t1 && P.Game.laneHeld(h.lane, zones); }
     slideActive(s, t, zones) {
       if (!zones.size) return false;
