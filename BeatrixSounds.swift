@@ -10,6 +10,7 @@ import QuartzCore
 ///     (読めなかったときだけ、コードで作った「しゅ〜」のノイズ)
 /// 音量は SETTING の「ノーツサウンドの音量」(KeySound.shared.volume) に従う。
 /// 音のデータは BeatrixSoundData.swift (wav を変換して埋め込んだもの)。
+/// SETTING の「ノーツ音」で、4 つの音それぞれを好きなファイル (wav / mp3 / ogg / m4a など) に差し替えられる (CustomSE)。
 ///
 /// すべてメインスレッドから呼ぶこと。
 final class BeatrixSounds {
@@ -47,10 +48,7 @@ final class BeatrixSounds {
     private func configureIfNeeded() {
         if configured { return }
         guard let fmt = AVAudioFormat(standardFormatWithSampleRate: Self.sampleRate, channels: 2) else { return }
-        buffers[.tap] = Self.decode(BeatrixSoundData.tap, format: fmt)
-        buffers[.wipe] = Self.decode(BeatrixSoundData.wipe, format: fmt)
-        buffers[.red] = Self.decode(BeatrixSoundData.red, format: fmt)
-        holdBuffer = Self.holdSound(format: fmt)
+        loadBuffers(format: fmt)
         for _ in 0..<Self.voices {
             let n = AVAudioPlayerNode()
             engine.attach(n)
@@ -63,6 +61,24 @@ final class BeatrixSounds {
         pendingUntil = Array(repeating: 0, count: nodes.count)
         configured = true
     }
+
+    /// 4 つの音を読む (差し替えた音があればそれ、なければ元の音)
+    private func loadBuffers(format fmt: AVAudioFormat) {
+        buffers[.tap] = Self.sound(.tap, format: fmt)
+        buffers[.wipe] = Self.sound(.wipe, format: fmt)
+        buffers[.red] = Self.sound(.red, format: fmt)
+        holdBuffer = Self.sound(.hold, format: fmt)
+    }
+
+    /// ノーツ音を差し替えた / 元に戻したあとに呼ぶ。すぐに新しい音で鳴るようにする (曲の再生中のミキサーにも知らせる)
+    func reloadSounds() {
+        if configured, let fmt = AVAudioFormat(standardFormatWithSampleRate: Self.sampleRate, channels: 2) {
+            setHold(false)
+            loadBuffers(format: fmt)
+        }
+        NotificationCenter.default.post(name: Self.soundsChanged, object: nil)
+    }
+    static let soundsChanged = Notification.Name("BeatrixSoundsChanged")
 
     private func ensureRunning() -> Bool {
         configureIfNeeded()
@@ -162,10 +178,10 @@ final class BeatrixSounds {
         guard let fmt = AVAudioFormat(standardFormatWithSampleRate: Self.sampleRate, channels: 2) else { return [] }
         var out: [(id: Int32, l: [Float], r: [Float])] = []
         let list: [(Int32, AVAudioPCMBuffer?)] = [
-            (0, decode(BeatrixSoundData.tap, format: fmt)),
-            (1, decode(BeatrixSoundData.wipe, format: fmt)),
-            (2, decode(BeatrixSoundData.red, format: fmt)),
-            (mixerHoldID, holdSound(format: fmt)),
+            (0, sound(.tap, format: fmt)),
+            (1, sound(.wipe, format: fmt)),
+            (2, sound(.red, format: fmt)),
+            (mixerHoldID, sound(.hold, format: fmt)),
         ]
         for (id, b) in list {
             guard let b = b, let ch = b.floatChannelData else { continue }
@@ -199,6 +215,22 @@ final class BeatrixSounds {
     var mixerHoldGain: Float { holdLevel }
 
     // MARK: 音のデータ
+
+    /// 鳴らす音: 差し替えたファイルがあればそれ (読めなければ元の音)
+    private static func sound(_ slot: CustomSE.Slot, format: AVAudioFormat) -> AVAudioPCMBuffer? {
+        if let b = CustomSE.load(slot, format: format) {
+            if slot == .hold { BeatrixSounds.shared.holdLevel = 1.0 }
+            return b
+        }
+        switch slot {
+        case .tap: return decode(BeatrixSoundData.tap, format: format)
+        case .wipe: return decode(BeatrixSoundData.wipe, format: format)
+        case .red: return decode(BeatrixSoundData.red, format: format)
+        case .hold:
+            BeatrixSounds.shared.holdLevel = 1.0
+            return holdSound(format: format)
+        }
+    }
 
     /// 埋め込んだ 16bit・ステレオ (左右交互) の PCM を、再生用のバッファにする
     private static func decode(_ base64: String, format: AVAudioFormat) -> AVAudioPCMBuffer? {

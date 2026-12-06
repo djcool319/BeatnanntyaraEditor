@@ -727,6 +727,92 @@ private struct SideDivider: View {
     }
 }
 
+/// ノーツ音の差し替え (タップ / ワイプ / 赤 / ホールド中)。▶ で鳴らす・選ぶ… で「ファイル」から選ぶ・元に戻す
+private struct CustomSERows: View {
+    @State private var names: [CustomSE.Slot: String] = [:]
+    @State private var message = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("ノーツ音")
+                .font(PanelFont.label(18))
+                .foregroundColor(.white)
+            ForEach(CustomSE.Slot.allCases) { slot in
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 6) {
+                        Text(slot.label)
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundColor(.white)
+                        Text(names[slot] ?? "(元の音)")
+                            .font(.system(size: 11))
+                            .foregroundColor(Color.white.opacity(names[slot] == nil ? 0.45 : 0.8))
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
+                    HStack(spacing: 8) {
+                        SideSmallButton(title: "▶") { preview(slot) }
+                        SideSmallButton(title: "選ぶ…") { pick(slot) }
+                        if names[slot] != nil {
+                            SideSmallButton(title: "元に戻す") {
+                                CustomSE.reset(slot)
+                                BeatrixSounds.shared.reloadSounds()
+                                refresh()
+                                message = "\(slot.label)の音を元に戻しました"
+                            }
+                        }
+                    }
+                }
+            }
+            if !message.isEmpty {
+                Text(message)
+                    .font(.system(size: 11))
+                    .foregroundColor(Color(red: 0.6, green: 0.9, blue: 1))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Text("「ファイル」から wav / mp3 / m4a などを選ぶと、その音に変わります (エディタの再生とテストプレイの両方)。選んだ音はアプリの中にコピーするので、元のファイルを消しても鳴ります。ホールド中の音は、押さえている間くり返します。")
+                .font(.system(size: 11))
+                .foregroundColor(Color.white.opacity(0.55))
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .onAppear(perform: refresh)
+    }
+
+    private func refresh() {
+        var d: [CustomSE.Slot: String] = [:]
+        for s in CustomSE.Slot.allCases { if let n = CustomSE.displayName(s) { d[s] = n } }
+        names = d
+    }
+
+    private func preview(_ slot: CustomSE.Slot) {
+        switch slot {
+        case .tap: BeatrixSounds.shared.playNow(.tap)
+        case .wipe: BeatrixSounds.shared.playNow(.wipe)
+        case .red: BeatrixSounds.shared.playNow(.red)
+        case .hold:
+            // ホールド中の音は 1.5 秒だけ鳴らす
+            BeatrixSounds.shared.setHold(true)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { BeatrixSounds.shared.setHold(false) }
+        }
+    }
+
+    private func pick(_ slot: CustomSE.Slot) {
+        PluginFilePicker.present { urls in
+            guard let u = urls.first else { return }
+            message = "読み込んでいます…"
+            Task { @MainActor in
+                if let err = await CustomSE.set(slot, from: u) {
+                    message = err
+                } else {
+                    BeatrixSounds.shared.reloadSounds()
+                    refresh()
+                    message = "\(slot.label)の音を変えました: \(u.lastPathComponent)"
+                    preview(slot)
+                }
+            }
+        }
+    }
+}
+
 private struct SettingWindowContent: View {
     @ObservedObject var state: EditorState
 
@@ -769,6 +855,8 @@ private struct SettingWindowContent: View {
             }
 
             note("ノーツサウンドは、再生中にノーツが再生ラインに触れる瞬間と、テストプレイで叩いた瞬間に鳴ります。0% で消せます。")
+
+            CustomSERows()
         }
     }
 

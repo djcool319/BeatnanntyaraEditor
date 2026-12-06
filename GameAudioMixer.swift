@@ -163,9 +163,27 @@ final class GameAudio: @unchecked Sendable {
         }
         t.resume()
         pumpTimer = t
+
+        seObserver = NotificationCenter.default.addObserver(forName: BeatrixSounds.soundsChanged, object: nil, queue: .main) { [weak self] _ in
+            self?.registerSounds()
+        }
+    }
+
+    /// SETTING でノーツ音を差し替えたら、このミキサーの音も入れ替える
+    private var seObserver: NSObjectProtocol?
+
+    private func registerSounds() {
+        for s in BeatrixSounds.mixerSounds(sampleRate: sr) {
+            s.l.withUnsafeBufferPointer { lp in
+                s.r.withUnsafeBufferPointer { rp in
+                    bx_set_sound(mixer, s.id, lp.baseAddress, rp.baseAddress, Int32(s.l.count))
+                }
+            }
+        }
     }
 
     deinit {
+        if let o = seObserver { NotificationCenter.default.removeObserver(o) }
         pumpTimer?.cancel()
         engine.stop()
         bx_free(mixer)
